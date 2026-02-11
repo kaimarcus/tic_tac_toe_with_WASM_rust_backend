@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Tic-Tac-Toe</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            overflow: hidden;
+        }
+        
+        #container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            z-index: 1000;
+            max-width: 300px;
+        }
+        
+        #status {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            color: #333;
+        }
+        
+        #instructions {
+            font-size: 14px;
+            color: #666;
+            margin-bottom: 15px;
+            line-height: 1.4;
+        }
+        
+        #controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+        
+        #game-mode {
+            margin-bottom: 15px;
+        }
+        
+        .mode-button {
+            padding: 8px 16px;
+            border: 2px solid #667eea;
+            border-radius: 5px;
+            background: white;
+            color: #667eea;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+            margin-right: 10px;
+        }
+        
+        .mode-button.active {
+            background: #667eea;
+            color: white;
+        }
+        
+        .mode-button:hover {
+            background: #667eea;
+            color: white;
+        }
+        
+        button {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 5px;
+            background: #667eea;
+            color: white;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.3s;
+        }
+        
+        button:hover {
+            background: #5a6fd8;
+        }
+        
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        
+        #move-input {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        
+        input {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+            width: 80px;
+        }
+        
+        .coordinates {
+            font-family: monospace;
+            background: #f5f5f5;
+            padding: 5px;
+            border-radius: 3px;
+            font-size: 12px;
+        }
+        
+        #settings {
+            margin-bottom: 15px;
+        }
+        
+        .setting-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+        
+        .setting-item label {
+            font-size: 14px;
+            color: #333;
+        }
+        
+        .setting-item input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+        }
+        
+        .setting-item.disabled {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="ui">
+            <div id="status">Your turn (X)</div>
+            <div id="game-mode">
+                <strong>Game Mode:</strong><br>
+                            <button class="mode-button active" onclick="setGameMode('ai', event)">vs AI</button>
+            <button class="mode-button" onclick="setGameMode('2player', event)">2 Players</button>
+            <button class="mode-button" onclick="setGameMode('3player', event)">3 Players</button>
+            <button class="mode-button" onclick="setGameMode('4player', event)">4 Players</button>
+            </div>
+            <div id="settings">
+                <strong>2-Player Settings:</strong><br>
+                <div class="setting-item" id="auto-block-setting">
+                    <input type="checkbox" id="auto-block" checked>
+                    <label for="auto-block">Auto-block obvious wins</label>
+                </div>
+            </div>
+            <div id="instructions">
+                <strong>Controls:</strong><br>
+                • Drag to rotate the board<br>
+                • Scroll to zoom<br>
+                • Click on a cell to make a move<br>
+                • Or enter coordinates manually
+            </div>
+            <div id="move-input">
+                <input type="text" id="coordinate-input" placeholder="e.g., XA1" maxlength="3">
+                <button onclick="makeManualMove()">Move</button>
+            </div>
+            <div id="controls">
+                <button onclick="resetGame()">New Game</button>
+                <button onclick="resetView()">Reset View</button>
+            </div>
+            <div class="coordinates">
+                <strong>Coordinates:</strong><br>
+                Layers: X, Y, Z<br>
+                Rows: A, B, C<br>
+                Cols: 1, 2, 3<br>
+                Format: LayerRowCol
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script type="module">
+        console.log('Starting WASM import...');
+        import init, { Game } from './pkg/xkaitest.js';
+        
+        // Initialize WASM
+        init().then(() => {
+            console.log('WASM init successful, creating game...');
+            window.wasmGame = Game.new();
+            console.log('WASM game initialized');
+            
+            // Test WASM game functionality
+            try {
+                console.log('Testing WASM game...');
+                console.log('Current player:', window.wasmGame.get_current_player());
+                console.log('Board state:', window.wasmGame.get_board_state());
+                console.log('Available moves:', window.wasmGame.get_available_moves());
+                console.log('WASM game test successful');
+            } catch (error) {
+                console.error('WASM game test failed:', error);
+            }
+            
+            // Initialize the game board after WASM is ready
+            if (typeof initBoard === 'function') {
+                initBoard();
+                updateGameBoardFromWasm();
+            }
+        }).catch(error => {
+            console.error('Failed to initialize WASM:', error);
+            console.error('Error details:', error.message);
+            console.error('Error stack:', error.stack);
+        });
+    </script>
+
+    <script>
+        // Game state
+        let currentPlayer = 'X';
+        let gameBoard = [];
+        let gameOver = false;
+        let selectedCell = null;
+        let gameMode = 'ai'; // 'ai', '2player', '3player', '4player'
+        let autoBlock = true; // Auto-block setting for 2-player mode
+        let lastMove = null; // Track last move for highlighting
+        let winningLine = null; // Track winning line for visualization
+        let playerColors = ['#ff6b6b', '#4ecdc4', '#45b7d1', '#96ceb4']; // Colors for 4 players
+        let playerSymbols = ['X', 'O', '△', '□']; // Symbols for 4 players
+        
+        // Function to get player symbols based on game mode
+        function getPlayerSymbolsForMode(mode) {
+            if (mode === 'ai' || mode === '2player') {
+                return ['X', 'O'];
+            } else if (mode === '3player') {
+                return ['X', 'O', '△'];
+            } else if (mode === '4player') {
+                return ['X', 'O', '△', '□'];
+            }
+            return ['X', 'O', '△', '□']; // Default
+        }
+        let wasmGame = null; // Will be set when WASM loads
+        
+        // Three.js variables
+        let scene, camera, renderer, controls;
+        let boardGroup;
+        let cells = [];
+        
+        // Initialize the 3D board
+        function initBoard() {
+            gameBoard = [];
+            for (let layer = 0; layer < 3; layer++) {
+                gameBoard[layer] = [];
+                for (let row = 0; row < 3; row++) {
+                    gameBoard[layer][row] = [];
+                    for (let col = 0; col < 3; col++) {
+                        // Make center position invalid
+                        if (layer === 1 && row === 1 && col === 1) {
+                            gameBoard[layer][row][col] = 'invalid';
+                        } else {
+                            gameBoard[layer][row][col] = 'empty';
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Initialize Three.js scene
+        function initScene() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB);
+            
+            // Camera
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(10, 10, 10);
+            
+                         // Renderer
+             renderer = new THREE.WebGLRenderer({ antialias: true });
+             renderer.setSize(window.innerWidth, window.innerHeight);
+             document.getElementById('container').appendChild(renderer.domElement);
+            
+                         // Controls - allow free rotation in all directions
+             controls = new THREE.OrbitControls(camera, renderer.domElement);
+             controls.enableDamping = true;
+             controls.dampingFactor = 0.05;
+             controls.enablePan = true;
+             controls.enableZoom = true;
+             controls.enableRotate = true;
+            
+                         // Lighting - removed shadows for equal visibility
+             const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+             scene.add(ambientLight);
+            
+            // Create board
+            createBoard();
+            
+            // Add event listeners
+            renderer.domElement.addEventListener('click', onMouseClick);
+            renderer.domElement.addEventListener('mousemove', onMouseMove);
+            window.addEventListener('resize', onWindowResize);
+            
+            // Start animation loop
+            animate();
+        }
+        
+        // Create the 3D board
+        function createBoard() {
+            boardGroup = new THREE.Group();
+            scene.add(boardGroup);
+            
+            const cellSize = 1;
+            const spacing = 1.2;
+            
+            for (let layer = 0; layer < 3; layer++) {
+                for (let row = 0; row < 3; row++) {
+                    for (let col = 0; col < 3; col++) {
+                        const x = (col - 1) * spacing;
+                        const y = (1 - row) * spacing;
+                        const z = (layer - 1) * spacing;
+                        
+                        // Skip invalid center position
+                        if (layer === 1 && row === 1 && col === 1) {
+                            continue;
+                        }
+                        
+                        // Create cell geometry
+                        const geometry = new THREE.BoxGeometry(cellSize, cellSize, cellSize);
+                        const material = new THREE.MeshLambertMaterial({ 
+                            color: 0xffffff,
+                            transparent: true,
+                            opacity: 0.8
+                        });
+                        
+                        const cell = new THREE.Mesh(geometry, material);
+                        cell.position.set(x, y, z);
+                        cell.userData = { layer, row, col };
+                        
+                        // Add wireframe
+                        const wireframe = new THREE.LineSegments(
+                            new THREE.EdgesGeometry(geometry),
+                            new THREE.LineBasicMaterial({ color: 0x000000 })
+                        );
+                        cell.add(wireframe);
+                        
+                        boardGroup.add(cell);
+                        cells.push(cell);
+                    }
+                }
+            }
+            
+            // Add layer labels
+            addLabels();
+            console.log('Created', cells.length, 'cells');
+            console.log('Cells array:', cells);
+        }
+        
+                 // Add layer labels (removed as requested)
+         function addLabels() {
+             // Labels removed as requested
+         }
+        
+        // Handle mouse movement for hover effects
+        function onMouseMove(event) {
+            const mouse = new THREE.Vector2();
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            
+            const raycaster = new THREE.Raycaster();
+            raycaster.setFromCamera(mouse, camera);
+            
+            const intersects = raycaster.intersectObjects(cells);
+            
+            // Reset all cell colors
+            cells.forEach(cell => {
+                const player = gameBoard[cell.userData.layer][cell.userData.row][cell.userData.col];
+                if (player === 'empty') {
+                    cell.material.color.setHex(0xffffff);
+                } else if (player !== 'invalid') {
+                    cell.material.color.setHex(getPlayerColor(player));
+                }
+            });
+            
+            // Highlight hovered cell
+            if (intersects.length > 0) {
+                const cell = intersects[0].object;
+                const { layer, row, col } = cell.userData;
+                if (layer !== 1 || row !== 1 || col !== 1) { // Not center
+                    if (gameBoard[layer][row][col] === 'empty') {
+                        cell.material.color.setHex(0xffff00); // Yellow for hover
+                    }
+                }
+            }
+        }
+        
+        // Handle mouse clicks
+        function onMouseClick(event) {
+            console.log('Click detected');
+            if (gameOver) {
+                console.log('Game is over, ignoring click');
+                return;
+            }
+            
+            if (!window.wasmGame) {
+                console.log('WASM game not initialized yet');
+                return;
+            }
+            
+            const mouse = new THREE.Vector2();
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            
+            const raycaster = new THREE.Raycaster();
+            raycaster.setFromCamera(mouse, camera);
+            
+            const intersects = raycaster.intersectObjects(cells);
+            console.log('Intersects:', intersects.length);
+            
+            if (intersects.length > 0) {
+                const cell = intersects[0].object;
+                const { layer, row, col } = cell.userData;
+                console.log('Clicked cell:', layer, row, col);
+                
+                // Double-check that the position is valid (not the center)
+                if (layer === 1 && row === 1 && col === 1) {
+                    console.log('Center position clicked, ignoring');
+                    return; // Don't allow moves on invalid center position
+                }
+                
+                console.log('Cell state:', gameBoard[layer][row][col]);
+                if (gameBoard[layer][row][col] === 'empty') {
+                    console.log('Making move');
+                    makeMove(layer, row, col);
+                } else {
+                    console.log('Cell not empty');
+                }
+            } else {
+                console.log('No cell intersected');
+            }
+        }
+        
+        // Make a move
+        function makeMove(layer, row, col) {
+            console.log('makeMove called with:', layer, row, col);
+            if (!window.wasmGame) {
+                console.log('WASM game not available');
+                return;
+            }
+            
+            console.log('WASM game instance:', window.wasmGame);
+            console.log('WASM game methods:', Object.getOwnPropertyNames(Object.getPrototypeOf(window.wasmGame)));
+            
+            try {
+                console.log('Attempting WASM move');
+                // Make the move using WASM
+                window.wasmGame.make_move(layer, row, col);
+                console.log('WASM move successful');
+                
+                // Check game state after move
+                console.log('Game over?', window.wasmGame.is_game_over());
+                console.log('Winner:', window.wasmGame.get_winner());
+                
+                // Update the local game board from WASM
+                updateGameBoardFromWasm();
+                
+                // Store last move for highlighting
+                lastMove = { layer, row, col };
+                
+                // Update visual
+                updateCellVisual(layer, row, col, currentPlayer);
+                
+                // Highlight last move
+                highlightLastMove();
+                
+                // Check if game is over
+                if (window.wasmGame.is_game_over()) {
+                    gameOver = true;
+                    const winner = window.wasmGame.get_winner();
+                    console.log('Game over! Winner:', winner);
+                    if (winner) {
+                        updateStatus(`${winner} wins! 🎉`);
+                        // Draw winning line
+                        const winningCells = window.wasmGame.get_winning_cells();
+                        console.log('Winning cells from WASM:', winningCells);
+                        if (winningCells.length >= 3) {
+                            drawWinningLineFromWasm(winningCells);
+                        } else {
+                            console.log('Not enough winning cells to draw line');
+                        }
+                    } else {
+                        updateStatus("It's a draw! 🤝");
+                    }
+                    return;
+                }
+                
+                // Get current player from WASM
+                currentPlayer = window.wasmGame.get_current_player();
+                updateStatus(`Player ${currentPlayer}'s turn`);
+                
+                // Check for auto-block in 2-player mode
+                if (gameMode === '2player' && autoBlock) {
+                    const forcedMove = window.wasmGame.find_forced_move();
+                    if (forcedMove) {
+                        // Auto-block if there's a forced move (either winning or blocking)
+                        setTimeout(() => {
+                            makeMove(forcedMove.layer, forcedMove.row, forcedMove.col);
+                        }, 300);
+                        return;
+                    }
+                }
+                
+                // AI moves for different game modes
+                if (!gameOver && gameMode === 'ai') {
+                    // In AI mode, O is controlled by AI
+                    if (currentPlayer === 'O') {
+                        setTimeout(() => {
+                            const aiMove = getAIMove();
+                            if (aiMove) {
+                                makeMove(aiMove.layer, aiMove.row, aiMove.col);
+                            }
+                        }, 500);
+                    }
+                } else if (gameMode === '3player') {
+                    // In 3-player mode, Triangle (△) is controlled by AI
+                    if (currentPlayer === '△') {
+                        setTimeout(() => {
+                            const aiMove = getAIMove();
+                            if (aiMove) {
+                                makeMove(aiMove.layer, aiMove.row, aiMove.col);
+                            }
+                        }, 500);
+                    }
+                } else if (gameMode === '4player') {
+                    // In 4-player mode, Triangle (△) and Square (□) are controlled by AI
+                    if (currentPlayer === '△' || currentPlayer === '□') {
+                        setTimeout(() => {
+                            const aiMove = getAIMove();
+                            if (aiMove) {
+                                makeMove(aiMove.layer, aiMove.row, aiMove.col);
+                            }
+                        }, 500);
+                    }
+                }
+                
+            } catch (error) {
+                console.log('Invalid move:', error);rked
+                
+            }
+        }
+        
+        // Update game board from WASM
+        function updateGameBoardFromWasm() {
+            if (!window.wasmGame) return;
+            
+            const boardState = window.wasmGame.get_board_state();
+            console.log('Updating board from WASM:', boardState);
+            for (let layer = 0; layer < 3; layer++) {
+                for (let row = 0; row < 3; row++) {
+                    for (let col = 0; col < 3; col++) {
+                        gameBoard[layer][row][col] = boardState[layer][row][col];
+                    }
+                }
+            }
+            console.log('Updated local game board:', gameBoard);
+        }
+        
+        // Draw winning line from WASM winning cells
+        function drawWinningLineFromWasm(winningCells) {
+            console.log('Drawing win line with cells:', winningCells);
+            if (winningCells.length < 3) {
+                console.log('Not enough winning cells:', winningCells.length);
+                return;
+            }
+            
+            // Log all winning cells to see their order
+            winningCells.forEach((cell, index) => {
+                console.log(`Winning cell ${index}:`, cell);
+            });
+            
+            // Find all winning cell objects
+            const winningCellObjects = [];
+            for (const cell of winningCells) {
+                const cellIndex = cells.findIndex(c => 
+                    c.userData.layer === cell.layer && 
+                    c.userData.row === cell.row && 
+                    c.userData.col === cell.col
+                );
+                if (cellIndex !== -1) {
+                    winningCellObjects.push(cells[cellIndex]);
+                }
+            }
+            
+            console.log('Found winning cell objects:', winningCellObjects.length);
+            
+            if (winningCellObjects.length < 3) {
+                console.log('Not enough winning cell objects found');
+                return;
+            }
+            
+            // Get the first and last winning cells
+            const firstCell = winningCells[0];
+            const lastCell = winningCells[winningCells.length - 1];
+            console.log('First cell:', firstCell, 'Last cell:', lastCell);
+            
+            // Use the first and last winning cell objects
+            const firstCellObj = winningCellObjects[0];
+            const lastCellObj = winningCellObjects[winningCellObjects.length - 1];
+            
+            console.log('First cell object userData:', firstCellObj.userData);
+            console.log('Last cell object userData:', lastCellObj.userData);
+            
+            // Use local positions instead of world positions
+            const firstPos = firstCellObj.position.clone();
+            const lastPos = lastCellObj.position.clone();
+            
+            console.log('First local position:', firstPos);
+            console.log('Last local position:', lastPos);
+            
+            // Calculate direction vector
+            const direction = new THREE.Vector3().subVectors(lastPos, firstPos).normalize();
+            console.log('Direction vector:', direction);
+                
+            // Extend line by 2 units in each direction (much shorter)
+            const extendedStart = new THREE.Vector3().copy(firstPos).sub(direction.clone().multiplyScalar(2));
+            const extendedEnd = new THREE.Vector3().copy(lastPos).add(direction.clone().multiplyScalar(2));
+            
+            // Create a cylinder instead of a box for better orientation
+            const lineLength = extendedStart.distanceTo(extendedEnd);
+            const cylinderGeometry = new THREE.CylinderGeometry(0.3, 0.3, lineLength, 8);
+            const cylinderMaterial = new THREE.MeshBasicMaterial({ 
+                color: getPlayerColor(window.wasmGame.get_winner()), // Use actual winner's color
+                transparent: true,
+                opacity: 0.9
+            });
+            
+            const cylinder = new THREE.Mesh(cylinderGeometry, cylinderMaterial);
+            
+            // Position the cylinder between the extended points
+            const center = new THREE.Vector3().addVectors(extendedStart, extendedEnd).multiplyScalar(0.5);
+            cylinder.position.copy(center);
+            
+            // Rotate the cylinder to align with the direction
+            // For a cylinder, we need to rotate it so its axis aligns with our direction
+            const up = new THREE.Vector3(0, 1, 0);
+            const rotationAxis = new THREE.Vector3().crossVectors(up, direction).normalize();
+            const rotationAngle = Math.acos(up.dot(direction));
+            
+            if (rotationAxis.length() > 0.001) { // Avoid division by zero
+                cylinder.setRotationFromAxisAngle(rotationAxis, rotationAngle);
+            }
+            
+            // Add to the board group so it moves with the board
+            boardGroup.add(cylinder);
+            winningLine = cylinder;
+        }
+        
+                 // Get player color
+         function getPlayerColor(player) {
+             const currentSymbols = getPlayerSymbolsForMode(gameMode);
+             const index = currentSymbols.indexOf(player);
+             if (index >= 0) {
+                 // Convert hex string to hex number for Three.js
+                 return parseInt(playerColors[index].replace('#', '0x'));
+             }
+             return 0xffffff;
+         }
+        
+        // Update cell visual
+        function updateCellVisual(layer, row, col, player) {
+            // Don't update invalid positions
+            if (layer === 1 && row === 1 && col === 1) {
+                return;
+            }
+            
+            const cellIndex = cells.findIndex(cell => 
+                cell.userData.layer === layer && 
+                cell.userData.row === row && 
+                cell.userData.col === col
+            );
+            
+            if (cellIndex !== -1) {
+                const cell = cells[cellIndex];
+                const color = getPlayerColor(player);
+                cell.material.color.setHex(color);
+                
+                // Remove existing text symbols
+                cell.children = cell.children.filter(child => child.type === 'LineSegments');
+                
+                // Add player symbol (simplified to avoid font issues)
+                const symbol = player;
+                const canvas = document.createElement('canvas');
+                const context = canvas.getContext('2d');
+                canvas.width = 64;
+                canvas.height = 64;
+                context.fillStyle = 'white';
+                context.font = '48px Arial';
+                context.textAlign = 'center';
+                context.textBaseline = 'middle';
+                context.fillText(symbol, 32, 32);
+                
+                const texture = new THREE.CanvasTexture(canvas);
+                const spriteMaterial = new THREE.SpriteMaterial({ map: texture });
+                const sprite = new THREE.Sprite(spriteMaterial);
+                sprite.scale.set(0.5, 0.5, 1);
+                sprite.position.set(0, 0, 0.6);
+                cell.add(sprite);
+            }
+        }
+        
+                                  // Highlight last move
+        function highlightLastMove() {
+            // Reset all cell colors to their proper player colors
+            cells.forEach(cell => {
+                const player = gameBoard[cell.userData.layer][cell.userData.row][cell.userData.col];
+                if (player !== 'empty' && player !== 'invalid') {
+                    const color = getPlayerColor(player);
+                    cell.material.color.setHex(color);
+                } else {
+                    // Reset empty cells to white
+                    cell.material.color.setHex(0xffffff);
+                }
+            });
+            
+            // Highlight last move with brighter color (only if it's a valid move)
+            if (lastMove && !(lastMove.layer === 1 && lastMove.row === 1 && lastMove.col === 1)) {
+                const cellIndex = cells.findIndex(cell => 
+                    cell.userData.layer === lastMove.layer && 
+                    cell.userData.row === lastMove.row && 
+                    cell.userData.col === lastMove.col
+                );
+                
+                if (cellIndex !== -1) {
+                    const cell = cells[cellIndex];
+                    const player = gameBoard[lastMove.layer][lastMove.row][lastMove.col];
+                    const baseColor = getPlayerColor(player);
+                    // Make it brighter
+                    const brightColor = new THREE.Color(baseColor).multiplyScalar(1.5);
+                    cell.material.color.copy(brightColor);
+                }
+            }
+        }
+        
+
+        
+        
+        
+        // Simple AI move (using WASM available moves)
+        function getAIMove() {
+            if (!window.wasmGame) return null;
+            
+            const availableMoves = window.wasmGame.get_available_moves();
+            if (availableMoves.length > 0) {
+                const randomIndex = Math.floor(Math.random() * availableMoves.length);
+                return availableMoves[randomIndex];
+            }
+            
+            return null;
+        }
+        
+
+        
+
+        
+                 // Update status
+         function updateStatus(message) {
+             const statusElement = document.getElementById('status');
+             
+             // If the message contains a player symbol, add color styling
+             if (message.includes("Player X's turn") || message.includes("Your turn (X)")) {
+                 statusElement.innerHTML = message.replace('X', '<span style="color: #ff6b6b; font-weight: bold;">X</span>');
+             } else if (message.includes("Player O's turn")) {
+                 statusElement.innerHTML = message.replace('O', '<span style="color: #4ecdc4; font-weight: bold;">O</span>');
+             } else if (message.includes("Player △'s turn")) {
+                 statusElement.innerHTML = message.replace('△', '<span style="color: #45b7d1; font-weight: bold;">△</span>');
+             } else if (message.includes("Player □'s turn")) {
+                 statusElement.innerHTML = message.replace('□', '<span style="color: #96ceb4; font-weight: bold;">□</span>');
+             } else {
+                 statusElement.textContent = message;
+             }
+         }
+        
+        // Manual move input
+        function makeManualMove() {
+            if (gameOver || (gameMode === 'ai' && currentPlayer === 'O')) return;
+            
+            const input = document.getElementById('coordinate-input').value.toUpperCase();
+            if (input.length !== 3) {
+                alert('Please enter coordinates in format: LayerRowCol (e.g., XA1)');
+                return;
+            }
+            
+            const layer = input[0];
+            const row = input[1];
+            const col = input[2];
+            
+            const layerIndex = 'XYZ'.indexOf(layer);
+            const rowIndex = 'ABC'.indexOf(row);
+            const colIndex = '123'.indexOf(col);
+            
+            if (layerIndex === -1 || rowIndex === -1 || colIndex === -1) {
+                alert('Invalid coordinates. Use X/Y/Z for layers, A/B/C for rows, 1/2/3 for columns.');
+                return;
+            }
+            
+            // Check if it's the invalid center position
+            if (layerIndex === 1 && rowIndex === 1 && colIndex === 1) {
+                alert('That position is invalid (center position).');
+                return;
+            }
+            
+            if (gameBoard[layerIndex][rowIndex][colIndex] === 'empty') {
+                makeMove(layerIndex, rowIndex, colIndex);
+                document.getElementById('coordinate-input').value = '';
+            } else {
+                alert('That position is already occupied or invalid.');
+            }
+        }
+        
+        // Set game mode
+        function setGameMode(mode, event = null) {
+            gameMode = mode;
+            
+            // Update button styles
+            document.querySelectorAll('.mode-button').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            if (event && event.target) {
+                event.target.classList.add('active');
+            } else {
+                // If no event provided, find the button by mode and activate it
+                const button = document.querySelector(`button[onclick*="setGameMode('${mode}')"]`);
+                if (button) {
+                    button.classList.add('active');
+                }
+            }
+            
+            // Update settings visibility
+            const autoBlockSetting = document.getElementById('auto-block-setting');
+            if (mode === '2player') {
+                autoBlockSetting.classList.remove('disabled');
+            } else {
+                autoBlockSetting.classList.add('disabled');
+            }
+            
+            // Set player count in WASM game based on mode
+            if (window.wasmGame) {
+                let playerCount = 4; // Default
+                if (mode === 'ai' || mode === '2player') {
+                    playerCount = 2;
+                } else if (mode === '3player') {
+                    playerCount = 3;
+                } else if (mode === '4player') {
+                    playerCount = 4;
+                }
+                window.wasmGame.set_player_count(playerCount);
+            }
+            
+            // Reset game when changing modes
+            resetGame();
+            
+            // Update status based on mode
+            if (mode === 'ai') {
+                updateStatus("Your turn (X) - vs AI (O)");
+            } else if (mode === '2player') {
+                updateStatus("Player X's turn - 2 Players");
+            } else if (mode === '3player') {
+                updateStatus("Player X's turn - 3 Players (△ = AI)");
+            } else if (mode === '4player') {
+                updateStatus("Player X's turn - 4 Players (△, □ = AI)");
+            }
+        }
+        
+        // Reset game
+        function resetGame() {
+            if (window.wasmGame) {
+                window.wasmGame.reset();
+                updateGameBoardFromWasm();
+                currentPlayer = window.wasmGame.get_current_player();
+            } else {
+                initBoard();
+                currentPlayer = 'X';
+            }
+            
+            gameOver = false;
+            lastMove = null;
+            
+            // Remove winning line
+            if (winningLine) {
+                boardGroup.remove(winningLine);
+                winningLine = null;
+            }
+            
+            // Update status based on current mode
+            if (gameMode === 'ai') {
+                updateStatus("Your turn (X) - vs AI (O)");
+            } else if (gameMode === '2player') {
+                updateStatus("Player X's turn - 2 Players");
+            } else if (gameMode === '3player') {
+                updateStatus("Player X's turn - 3 Players (△ = AI)");
+            } else if (gameMode === '4player') {
+                updateStatus("Player X's turn - 4 Players (△, □ = AI)");
+            }
+            
+            // Reset cell visuals
+            cells.forEach(cell => {
+                cell.material.color.setHex(0xffffff);
+                // Remove text symbols
+                cell.children = cell.children.filter(child => child.type === 'LineSegments');
+            });
+        }
+        
+        // Reset view
+        function resetView() {
+            camera.position.set(10, 10, 10);
+            controls.reset();
+        }
+        
+        // Handle window resize
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        // Animation loop
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        
+        // Initialize everything
+        initBoard();
+        initScene();
+        
+        // Set initial game mode
+        setGameMode('ai');
+        
+        // Check if WASM is ready, if not wait for it
+        function checkWasmReady() {
+            if (window.wasmGame) {
+                console.log('WASM is ready, updating game board');
+                updateGameBoardFromWasm();
+            } else {
+                console.log('WASM not ready yet, waiting...');
+                setTimeout(checkWasmReady, 100);
+            }
+        }
+        
+        // Start checking for WASM readiness
+        setTimeout(checkWasmReady, 100);
+        
+        // Handle Enter key for manual input
+        document.getElementById('coordinate-input').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                makeManualMove();
+            }
+        });
+        
+        // Handle auto-block setting change
+        document.getElementById('auto-block').addEventListener('change', function(e) {
+            autoBlock = e.target.checked;
+        });
+    </script>
+</body>
+</html>

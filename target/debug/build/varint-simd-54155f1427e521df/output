@@ -1,0 +1,3 @@
+cargo:rustc-check-cfg=cfg(fast_pdep)
+cargo:rustc-check-cfg=cfg(very_fast_pdep)
+cargo:rustc-check-cfg=cfg(rustc_nightly)

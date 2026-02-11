@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Simple Test</title>
+</head>
+<body>
+    <h1>3D Tic-Tac-Toe Logic Test</h1>
+    <div id="results"></div>
+    
+    <script>
+        // Copy the core logic from the main file
+        let gameBoard = [];
+        let currentPlayer = 'X';
+        
+        function initBoard() {
+            gameBoard = [];
+            for (let layer = 0; layer < 3; layer++) {
+                gameBoard[layer] = [];
+                for (let row = 0; row < 3; row++) {
+                    gameBoard[layer][row] = [];
+                    for (let col = 0; col < 3; col++) {
+                        if (layer === 1 && row === 1 && col === 1) {
+                            gameBoard[layer][row][col] = 'invalid';
+                        } else {
+                            gameBoard[layer][row][col] = 'empty';
+                        }
+                    }
+                }
+            }
+        }
+        
+        function isValidMove(layer, row, col) {
+            return gameBoard[layer][row][col] === 'empty';
+        }
+        
+        function makeMove(layer, row, col) {
+            if (gameBoard[layer][row][col] !== 'empty') return false;
+            if (layer === 1 && row === 1 && col === 1) return false; // Invalid center
+            
+            gameBoard[layer][row][col] = currentPlayer;
+            return true;
+        }
+        
+        function addResult(message, type = 'info') {
+            const div = document.createElement('div');
+            div.style.padding = '10px';
+            div.style.margin = '5px';
+            div.style.borderRadius = '5px';
+            
+            if (type === 'pass') {
+                div.style.backgroundColor = '#d4edda';
+                div.style.color = '#155724';
+            } else if (type === 'fail') {
+                div.style.backgroundColor = '#f8d7da';
+                div.style.color = '#721c24';
+            } else {
+                div.style.backgroundColor = '#d1ecf1';
+                div.style.color = '#0c5460';
+            }
+            
+            div.innerHTML = message;
+            document.getElementById('results').appendChild(div);
+        }
+        
+        function runTests() {
+            addResult('<h2>Running Tests...</h2>', 'info');
+            
+            // Test 1: Invalid center position
+            initBoard();
+            const centerValid = isValidMove(1, 1, 1);
+            if (!centerValid) {
+                addResult('✅ PASS: Center position (1,1,1) correctly marked as invalid', 'pass');
+            } else {
+                addResult('❌ FAIL: Center position should be invalid', 'fail');
+            }
+            
+            // Test 2: Can't make move on center
+            initBoard();
+            const moveResult = makeMove(1, 1, 1);
+            if (!moveResult) {
+                addResult('✅ PASS: Cannot make move on center position', 'pass');
+            } else {
+                addResult('❌ FAIL: Should not be able to move on center', 'fail');
+            }
+            
+            // Test 3: Valid moves work
+            initBoard();
+            const validMove = makeMove(0, 0, 0);
+            if (validMove && gameBoard[0][0][0] === 'X') {
+                addResult('✅ PASS: Valid moves work correctly', 'pass');
+            } else {
+                addResult('❌ FAIL: Valid moves not working', 'fail');
+            }
+            
+            // Test 4: Center remains invalid after other moves
+            initBoard();
+            makeMove(0, 0, 0);
+            makeMove(0, 0, 1);
+            if (gameBoard[1][1][1] === 'invalid') {
+                addResult('✅ PASS: Center remains invalid after other moves', 'pass');
+            } else {
+                addResult('❌ FAIL: Center should remain invalid', 'fail');
+            }
+            
+            addResult('<h3>Tests Complete!</h3>', 'info');
+        }
+        
+        // Run tests on load
+        runTests();
+    </script>
+</body>
+</html>
+
