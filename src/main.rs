@@ -1,148 +1,130 @@
+//! Command-line interface for 3D Tic-Tac-Toe
+//! 
+//! This CLI version uses the same game logic as the web version,
+//! ensuring consistent behavior and win detection.
+
 use std::io::{self, Write};
+use xkaitest::{GameState, Player, CellState, Position};
 
-#[derive(Clone, Copy, PartialEq)]
-enum Player {
-    X,
-    O,
-}
+// ============================================================================
+// Terminal Display
+// ============================================================================
 
-#[derive(Clone, Copy, PartialEq)]
-enum Cell {
-    Empty,
-    Occupied(Player),
-    Invalid, // For the center position
-}
-
-#[derive(Clone)]
-struct Board3D {
-    boards: [[[Cell; 3]; 3]; 3], // [layer][row][col]
-}
-
-impl Board3D {
-    fn new() -> Self {
-        let mut boards = [[[Cell::Empty; 3]; 3]; 3];
-        // Make the center position (B2 on middle board) invalid
-        boards[1][1][1] = Cell::Invalid;
-        Board3D { boards }
-    }
-
-    fn display(&self) {
-        println!("\n3D Tic-Tac-Toe Board (Layers displayed horizontally)");
-        println!("=====================================================");
-        
-        // Print column headers for all layers
-        print!("     ");
-        for layer in 0..3 {
-            let layer_name = match layer {
-                0 => "X",
-                1 => "Y", 
-                2 => "Z",
-                _ => unreachable!(),
-            };
-            print!("Layer {} ({})        ", layer + 1, layer_name);
-        }
-        println!();
-        
-        // Print column numbers for all layers
-        print!("     ");
-        for _ in 0..3 {
-            print!("  1 | 2 | 3       ");
-        }
-        println!();
-        
-        // Print separator lines
-        print!("     ");
-
-        println!();
-        
-        // Print each row across all layers
-        for row in 0..3 {
-            print!("{}      ", (b'A' + row as u8) as char);
-            for layer in 0..3 {
-                for col in 0..3 {
-                    match self.boards[layer][row][col] {
-                        Cell::Empty => print!(" "),
-                        Cell::Occupied(Player::X) => print!("X"),
-                        Cell::Occupied(Player::O) => print!("O"),
-                        Cell::Invalid => print!("*"),
-                    }
-                    if col < 2 {
-                        print!(" | ");
-                    }
-                }
-                if layer < 2 {
-                    print!("         ");
-                }
-            }
-            println!();
-            
-            // Print separator lines between rows (but not after the last row)
-            if row < 2 {
-                print!("     ");
-                for _ in 0..3 {
-                    print!(" ---+---+---      ");
-                }
-                println!();
-            }
-        }
-        
-        println!("\n* = Invalid position (center of middle board)");
-        println!();
-    }
-
-    fn make_move(&mut self, layer: usize, row: usize, col: usize, player: Player) -> bool {
-        if layer >= 3 || row >= 3 || col >= 3 {
-            return false;
-        }
-        
-        match self.boards[layer][row][col] {
-            Cell::Empty => {
-                self.boards[layer][row][col] = Cell::Occupied(player);
-                true
-            }
-            Cell::Occupied(_) | Cell::Invalid => false,
-        }
-    }
-
-    fn is_full(&self) -> bool {
-        for layer in 0..3 {
-            for row in 0..3 {
-                for col in 0..3 {
-                    if matches!(self.boards[layer][row][col], Cell::Empty) {
-                        return false;
-                    }
-                }
-            }
-        }
-        true
-    }
-}
-
-fn get_player_input(player: Player) -> Option<(usize, usize, usize)> {
-    let player_symbol = match player {
-        Player::X => "X",
-        Player::O => "O",
-    };
+/// Displays the game board in the terminal with all three layers side-by-side
+fn display_board(game: &GameState) {
+    println!("\n3D Tic-Tac-Toe Board (Layers displayed horizontally)");
+    println!("=====================================================");
     
-    print!("Player {}'s turn. Enter move (e.g., XA1, YB2, ZC3) or 'quit' to exit: ", player_symbol);
+    print_layer_headers();
+    print_column_numbers();
+    println!();
+    
+    for row in 0..3 {
+        print_row(game, row);
+        if row < 2 {
+            print_row_separator();
+        }
+    }
+    
+    println!("\n* = Invalid position (center of middle board)");
+    println!();
+}
+
+/// Prints the layer headers (X, Y, Z)
+fn print_layer_headers() {
+    print!("     ");
+    for (i, name) in ["X", "Y", "Z"].iter().enumerate() {
+        print!("Layer {} ({})        ", i + 1, name);
+    }
+    println!();
+}
+
+/// Prints column numbers for all layers
+fn print_column_numbers() {
+    print!("     ");
+    for _ in 0..3 {
+        print!("  1 | 2 | 3       ");
+    }
+    println!();
+}
+
+/// Prints a single row across all three layers
+fn print_row(game: &GameState, row: usize) {
+    print!("{}      ", (b'A' + row as u8) as char);
+    for layer in 0..3 {
+        for col in 0..3 {
+            let symbol = cell_symbol(game, layer, row, col);
+            print!("{}", symbol);
+            if col < 2 {
+                print!(" | ");
+            }
+        }
+        if layer < 2 {
+            print!("         ");
+        }
+    }
+    println!();
+}
+
+/// Returns the display symbol for a cell
+fn cell_symbol(game: &GameState, layer: usize, row: usize, col: usize) -> char {
+    match game.board[layer][row][col] {
+        CellState::Empty => ' ',
+        CellState::Occupied(Player::X) => 'X',
+        CellState::Occupied(Player::O) => 'O',
+        CellState::Invalid => '*',
+    }
+}
+
+/// Prints separator lines between rows
+fn print_row_separator() {
+    print!("     ");
+    for _ in 0..3 {
+        print!(" ---+---+---      ");
+    }
+    println!();
+}
+
+// ============================================================================
+// Input Handling
+// ============================================================================
+
+/// Gets and parses player input from the command line
+/// 
+/// Expected format: LayerRowCol (e.g., XA1, YB2, ZC3)
+/// - Layer: X (0), Y (1), or Z (2)
+/// - Row: A (0), B (1), or C (2)
+/// - Col: 1 (0), 2 (1), or 3 (2)
+/// 
+/// Returns None if the player wants to quit or if the input is invalid
+fn get_player_input(player: Player) -> Option<Position> {
+    print!(
+        "Player {}'s turn. Enter move (e.g., XA1, YB2, ZC3) or 'quit' to exit: ",
+        player.symbol()
+    );
     io::stdout().flush().unwrap();
     
     let mut input = String::new();
     io::stdin().read_line(&mut input).unwrap();
     let input = input.trim().to_uppercase();
     
-    // Check for quit command
     if input == "QUIT" || input == "Q" {
         return None;
     }
     
+    parse_coordinates(&input)
+}
+
+/// Parses a 3-character coordinate string into a Position
+fn parse_coordinates(input: &str) -> Option<Position> {
     if input.len() != 3 {
         return None;
     }
     
-    let layer_char = input.chars().nth(0)?;
-    let row_char = input.chars().nth(1)?;
-    let col_char = input.chars().nth(2)?;
+    let mut chars = input.chars();
+    let layer_char = chars.next()?;
+    let row_char = chars.next()?;
+    let col_char = chars.next()?;
     
     let layer = match layer_char {
         'X' => 0,
@@ -165,56 +147,102 @@ fn get_player_input(player: Player) -> Option<(usize, usize, usize)> {
         _ => return None,
     };
     
-    Some((layer, row, col))
+    Some(Position { layer, row, col })
 }
 
-fn main() {
-    println!("Welcome to 3D Tic-Tac-Toe!");
-    println!("Two players: X and O");
-    println!("Enter moves using coordinates like XA1, YB2, ZC3");
-    println!("Format: LayerRowCol (e.g., XA1 = Layer X, Row A, Col 1)");
-    println!("The center position (YB2) is invalid and marked with *");
-    println!("Game continues until board is full or you quit");
+// ============================================================================
+// Game Status Display
+// ============================================================================
+
+/// Displays the current game status (move count, turn)
+fn display_status(game: &GameState, move_count: usize) {
+    println!("Move #{}", move_count + 1);
     
-    let mut board = Board3D::new();
-    let mut current_player = Player::X;
+    if game.game_over {
+        if let Some(winner) = game.winner {
+            println!("\n🎉 Player {} WINS! 🎉", winner.symbol());
+            if !game.winning_cells.is_empty() {
+                print!("Winning line: ");
+                for pos in &game.winning_cells {
+                    print!("{}{}{}  ", 
+                        ['X', 'Y', 'Z'][pos.layer],
+                        (b'A' + pos.row as u8) as char,
+                        pos.col + 1
+                    );
+                }
+                println!();
+            }
+        } else {
+            println!("\n🤝 It's a DRAW! 🤝");
+        }
+    }
+}
+
+// ============================================================================
+// Main Game Loop
+// ============================================================================
+
+/// Main entry point for the CLI version of 3D Tic-Tac-Toe
+fn main() {
+    print_welcome_message();
+    
+    let mut game = GameState::new();
     let mut move_count = 0;
     
     loop {
-        board.display();
-        println!("Move #{}", move_count + 1);
+        display_board(&game);
+        display_status(&game, move_count);
         
-        // Current player's turn
-        let move_coords = if let Some(coords) = get_player_input(current_player) {
-            coords
-        } else {
-            println!("Game ended. Thanks for playing!");
-            return;
-        };
-        
-        // Make the move
-        if !board.make_move(move_coords.0, move_coords.1, move_coords.2, current_player) {
-            println!("Invalid move! That position is already occupied or invalid.");
-            continue;
-        }
-        
-        move_count += 1;
-        
-        // Check if board is full
-        if board.is_full() {
-            board.display();
-            println!("Board is full! Game over.");
+        if game.game_over {
             break;
         }
         
-        // Switch players
-        current_player = match current_player {
-            Player::X => Player::O,
-            Player::O => Player::X,
+        let position = match get_player_input(game.current_player) {
+            Some(pos) => pos,
+            None => {
+                println!("Game ended. Thanks for playing!");
+                return;
+            }
         };
+        
+        match game.make_move(position) {
+            Ok(()) => {
+                move_count += 1;
+            }
+            Err(e) => {
+                println!("❌ Invalid move: {}", e);
+                continue;
+            }
+        }
     }
     
+    display_board(&game);
+    display_status(&game, move_count);
     println!("\nThanks for playing 3D Tic-Tac-Toe!");
 }
 
-
+/// Prints the welcome message and instructions
+fn print_welcome_message() {
+    println!("╔════════════════════════════════════════════════════════════╗");
+    println!("║           Welcome to 3D Tic-Tac-Toe!                      ║");
+    println!("╚════════════════════════════════════════════════════════════╝");
+    println!();
+    println!("Two players: X and O");
+    println!();
+    println!("COORDINATE SYSTEM:");
+    println!("  Layers: X (top), Y (middle), Z (bottom)");
+    println!("  Rows:   A (top), B (middle), C (bottom)");
+    println!("  Cols:   1 (left), 2 (center), 3 (right)");
+    println!();
+    println!("HOW TO PLAY:");
+    println!("  • Enter moves using format: LayerRowCol");
+    println!("  • Examples: XA1, YB2, ZC3");
+    println!("  • The center position (YB2) is invalid");
+    println!("  • Type 'quit' or 'q' to exit anytime");
+    println!();
+    println!("FEATURES:");
+    println!("  ✓ Win detection (49 possible winning lines)");
+    println!("  ✓ Move validation");
+    println!("  ✓ Draw detection");
+    println!();
+}
