@@ -170,11 +170,11 @@ impl GameState {
             return Ok(());
         }
 
-        self.current_player = self.get_next_player();
         self.update_potential_wins(position, self.current_player);
-        
         // Debug: Print potential wins for the current player
         self.debug_print_potential_wins();
+
+        self.current_player = self.get_next_player();
 
         Ok(())
     }
@@ -249,8 +249,12 @@ impl GameState {
                         }
 
                         // Case 1: Adjacent position has same player
-                        if self.board[adj_pos.layer][adj_pos.row][adj_pos.col] == CellState::Occupied(player) {
-                            if let Some(third_pos) = self.find_completing_position(position, adj_pos) {
+                        if self.board[adj_pos.layer][adj_pos.row][adj_pos.col]
+                            == CellState::Occupied(player)
+                        {
+                            if let Some(third_pos) =
+                                self.find_completing_position(position, adj_pos)
+                            {
                                 self.potential_wins
                                     .entry(player)
                                     .or_default()
@@ -278,8 +282,10 @@ impl GameState {
                             }
 
                             // If far position has same player and middle position is empty
-                            if self.board[far_pos.layer][far_pos.row][far_pos.col] == CellState::Occupied(player)
-                                && self.board[adj_pos.layer][adj_pos.row][adj_pos.col] == CellState::Empty
+                            if self.board[far_pos.layer][far_pos.row][far_pos.col]
+                                == CellState::Occupied(player)
+                                && self.board[adj_pos.layer][adj_pos.row][adj_pos.col]
+                                    == CellState::Empty
                             {
                                 // The middle position (adj_pos) would complete the line
                                 self.potential_wins
@@ -299,31 +305,32 @@ impl GameState {
     /// Debug helper to print the potential wins for the current player.
     fn debug_print_potential_wins(&self) {
         let player_symbol = self.current_player.symbol();
-        
+
         if let Some(player_wins) = self.potential_wins.get(&self.current_player) {
             let num_positions = player_wins.len();
             let total_completions: usize = player_wins.values().map(|v| v.len()).sum();
-            
+
             println!(
                 "🎯 Player {} Potential Wins: {} positions with {} total completion paths",
                 player_symbol, num_positions, total_completions
             );
-            
+
             for (target_pos, completions) in player_wins.iter() {
                 let completion_details: Vec<String> = completions
                     .iter()
                     .map(|(pos1, pos2)| {
                         format!(
                             "({},{},{}) + ({},{},{})",
-                            pos1.layer, pos1.row, pos1.col,
-                            pos2.layer, pos2.row, pos2.col
+                            pos1.layer, pos1.row, pos1.col, pos2.layer, pos2.row, pos2.col
                         )
                     })
                     .collect();
-                
+
                 println!(
                     "  → ({},{},{}) can complete: [{}]",
-                    target_pos.layer, target_pos.row, target_pos.col,
+                    target_pos.layer,
+                    target_pos.row,
+                    target_pos.col,
                     completion_details.join(", ")
                 );
             }
@@ -415,7 +422,8 @@ impl GameState {
     /// Finds a forced move that must be played to block or achieve a win.
     /// Currently looks for blocking positions when the opponent has only one winning move.
     pub fn find_forced_move(&self) -> Option<Position> {
-        if let Some(opponent_wins) = self.potential_wins.get(&self.get_next_player()) { //Fix cycle all players
+        if let Some(opponent_wins) = self.potential_wins.get(&self.get_next_player()) {
+            //Fix cycle all players
             if opponent_wins.len() == 1 {
                 if let Some(blocking_pos) = opponent_wins.keys().next() {
                     return Some(*blocking_pos);
@@ -626,15 +634,18 @@ mod tests {
     #[test]
     fn test_horizontal_win_in_layer() {
         let mut game = GameState::new();
-        
+
         // X plays top row of layer 0, O plays elsewhere
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (1, 0, 0), // O
-            (0, 0, 1), // X
-            (1, 0, 1), // O
-            (0, 0, 2), // X wins
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (1, 0, 0), // O
+                (0, 0, 1), // X
+                (1, 0, 1), // O
+                (0, 0, 2), // X wins
+            ],
+        );
 
         assert!(game.game_over);
         assert_eq!(game.winner, Some(Player::X));
@@ -644,15 +655,18 @@ mod tests {
     #[test]
     fn test_vertical_win_in_layer() {
         let mut game = GameState::new();
-        
+
         // X plays left column of layer 0
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (1, 0, 0), // O
-            (0, 1, 0), // X
-            (1, 0, 1), // O
-            (0, 2, 0), // X wins
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (1, 0, 0), // O
+                (0, 1, 0), // X
+                (1, 0, 1), // O
+                (0, 2, 0), // X wins
+            ],
+        );
 
         assert!(game.game_over);
         assert_eq!(game.winner, Some(Player::X));
@@ -662,15 +676,18 @@ mod tests {
     #[test]
     fn test_diagonal_win_in_layer() {
         let mut game = GameState::new();
-        
+
         // X plays diagonal in layer 0
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (1, 0, 0), // O
-            (0, 1, 1), // X (center of layer 0 is valid)
-            (1, 0, 1), // O
-            (0, 2, 2), // X wins
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (1, 0, 0), // O
+                (0, 1, 1), // X (center of layer 0 is valid)
+                (1, 0, 1), // O
+                (0, 2, 2), // X wins
+            ],
+        );
 
         assert!(game.game_over);
         assert_eq!(game.winner, Some(Player::X));
@@ -680,15 +697,18 @@ mod tests {
     #[test]
     fn test_vertical_3d_win() {
         let mut game = GameState::new();
-        
+
         // X plays same position across all layers
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (0, 1, 0), // O
-            (1, 0, 0), // X
-            (0, 1, 1), // O
-            (2, 0, 0), // X wins (vertical through layers)
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (0, 1, 0), // O
+                (1, 0, 0), // X
+                (0, 1, 1), // O
+                (2, 0, 0), // X wins (vertical through layers)
+            ],
+        );
 
         assert!(game.game_over);
         assert_eq!(game.winner, Some(Player::X));
@@ -698,16 +718,19 @@ mod tests {
     #[test]
     fn test_3d_diagonal_through_center_invalid() {
         let mut game = GameState::new();
-        
+
         // Try to make a diagonal that would go through invalid center
         // (0,0,0) -> (1,1,1) -> (2,2,2) is not possible because center is invalid
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (0, 0, 1), // O
-            (2, 2, 2), // X
-            (0, 0, 2), // O
-            (1, 2, 0), // X - random move, can't complete through center
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (0, 0, 1), // O
+                (2, 2, 2), // X
+                (0, 0, 2), // O
+                (1, 2, 0), // X - random move, can't complete through center
+            ],
+        );
 
         // Should not have a winner because the line can't go through center
         assert!(!game.game_over || game.winner.is_none());
@@ -716,15 +739,18 @@ mod tests {
     #[test]
     fn test_3d_diagonal_not_through_center() {
         let mut game = GameState::new();
-        
+
         // Valid 3D diagonal: (0,0,0) -> (1,0,1) -> (2,0,2)
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (0, 1, 0), // O
-            (1, 0, 1), // X
-            (0, 1, 1), // O
-            (2, 0, 2), // X wins
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (0, 1, 0), // O
+                (1, 0, 1), // X
+                (0, 1, 1), // O
+                (2, 0, 2), // X wins
+            ],
+        );
 
         assert!(game.game_over);
         assert_eq!(game.winner, Some(Player::X));
@@ -738,71 +764,87 @@ mod tests {
     #[test]
     fn test_potential_wins_created_after_first_move() {
         let mut game = GameState::new();
-        
+
         // After X's first move at (0,0,0)
         game.make_move(pos(0, 0, 0)).unwrap();
-        
+
         // O should now have potential wins tracked
         let o_wins = game.potential_wins.get(&Player::O);
-        assert!(o_wins.is_some(), "O should have potential wins after X's move");
+        assert!(
+            o_wins.is_some(),
+            "O should have potential wins after X's move"
+        );
     }
 
     #[test]
     fn test_potential_wins_for_two_in_a_row() {
         let mut game = GameState::new();
-        
+
         // X plays two in a row
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (1, 0, 0), // O
-            (0, 0, 1), // X - now has two in a row
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (1, 0, 0), // O
+                (0, 0, 1), // X - now has two in a row
+            ],
+        );
 
         // After O's turn, check if X has potential win at (0,0,2)
         let x_wins = game.potential_wins.get(&Player::X);
         assert!(x_wins.is_some());
-        
+
         if let Some(x_map) = x_wins {
             // X should have a potential win at (0,0,2) to complete the line
-            assert!(x_map.contains_key(&pos(0, 0, 2)), 
-                "X should have potential win at (0,0,2)");
+            assert!(
+                x_map.contains_key(&pos(0, 0, 2)),
+                "X should have potential win at (0,0,2)"
+            );
         }
     }
 
     #[test]
     fn test_potential_wins_with_gap() {
         let mut game = GameState::new();
-        
+
         // X plays two positions with a gap
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (1, 0, 0), // O
-            (0, 0, 2), // X - two positions with gap at (0,0,1)
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (1, 0, 0), // O
+                (0, 0, 2), // X - two positions with gap at (0,0,1)
+            ],
+        );
 
         // After O's turn, check if X has potential win at the gap
         let x_wins = game.potential_wins.get(&Player::X);
         assert!(x_wins.is_some());
-        
+
         if let Some(x_map) = x_wins {
             // X should have a potential win at (0,0,1) to complete the line
-            assert!(x_map.contains_key(&pos(0, 0, 1)), 
-                "X should have potential win at middle position (0,0,1)");
+            assert!(
+                x_map.contains_key(&pos(0, 0, 1)),
+                "X should have potential win at middle position (0,0,1)"
+            );
         }
     }
 
     #[test]
     fn test_multiple_potential_wins_same_position() {
         let mut game = GameState::new();
-        
+
         // Create a scenario where one position completes multiple lines
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (2, 2, 2), // O
-            (0, 0, 1), // X - horizontal line started
-            (2, 2, 1), // O
-            (0, 1, 0), // X - vertical line started
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (2, 2, 2), // O
+                (0, 0, 1), // X - horizontal line started
+                (2, 2, 1), // O
+                (0, 1, 0), // X - vertical line started
+            ],
+        );
 
         // Position (0,1,1) should complete multiple potential wins for O
         let o_wins = game.potential_wins.get(&Player::O);
@@ -816,18 +858,21 @@ mod tests {
     #[test]
     fn test_check_winning_move_detects_win() {
         let mut game = GameState::new();
-        
+
         // Set up two X's in a row
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (1, 0, 0), // O
-            (0, 0, 1), // X
-            (1, 0, 1), // O
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (1, 0, 0), // O
+                (0, 0, 1), // X
+                (1, 0, 1), // O
+            ],
+        );
 
         // X's next move at (0,0,2) should win
         game.make_move(pos(0, 0, 2)).unwrap();
-        
+
         assert!(game.game_over);
         assert_eq!(game.winner, Some(Player::X));
     }
@@ -835,13 +880,16 @@ mod tests {
     #[test]
     fn test_no_win_when_line_incomplete() {
         let mut game = GameState::new();
-        
+
         // X plays two positions but O blocks
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (0, 0, 2), // O blocks
-            (0, 0, 1), // X
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (0, 0, 2), // O blocks
+                (0, 0, 1), // X
+            ],
+        );
 
         assert!(!game.game_over);
         assert_eq!(game.winner, None);
@@ -850,16 +898,19 @@ mod tests {
     #[test]
     fn test_o_can_win() {
         let mut game = GameState::new();
-        
+
         // Let O win
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (1, 0, 0), // O
-            (0, 1, 0), // X
-            (1, 0, 1), // O
-            (2, 0, 0), // X
-            (1, 0, 2), // O wins
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (1, 0, 0), // O
+                (0, 1, 0), // X
+                (1, 0, 1), // O
+                (2, 0, 0), // X
+                (1, 0, 2), // O wins
+            ],
+        );
 
         assert!(game.game_over);
         assert_eq!(game.winner, Some(Player::O));
@@ -873,19 +924,22 @@ mod tests {
     #[test]
     fn test_find_forced_move_when_opponent_threatens_win() {
         let mut game = GameState::new();
-        
+
         // X creates a threat
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (1, 0, 0), // O
-            (0, 0, 1), // X - now threatens (0,0,2)
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (1, 0, 0), // O
+                (0, 0, 1), // X - now threatens (0,0,2)
+            ],
+        );
 
         // After X's move, it's O's turn and should detect forced move
         // Note: find_forced_move looks at the opponent (next player)
         let opponent = game.get_next_player();
         let x_wins = game.potential_wins.get(&opponent);
-        
+
         // X (the opponent from O's perspective) should have a potential win
         assert!(x_wins.is_some());
     }
@@ -893,10 +947,10 @@ mod tests {
     #[test]
     fn test_forced_move_returns_none_with_no_threats() {
         let mut game = GameState::new();
-        
+
         // Just one move, no threats
         game.make_move(pos(0, 0, 0)).unwrap();
-        
+
         let forced = game.find_forced_move();
         // With only one move, unlikely to have exactly one winning position
         assert!(forced.is_none());
@@ -905,19 +959,22 @@ mod tests {
     #[test]
     fn test_forced_move_with_single_winning_position() {
         let mut game = GameState::new();
-        
+
         // Create scenario where opponent has exactly one winning move
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (1, 0, 0), // O
-            (0, 0, 1), // X creates threat at (0,0,2)
-            (2, 0, 0), // O plays elsewhere
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (1, 0, 0), // O
+                (0, 0, 1), // X creates threat at (0,0,2)
+                (2, 0, 0), // O plays elsewhere
+            ],
+        );
 
         // Now check from X's perspective after O's move
         let forced = game.find_forced_move();
-        
-        // This might or might not return a forced move depending on 
+
+        // This might or might not return a forced move depending on
         // how many potential wins the opponent has
         // Just verify it doesn't crash
         if let Some(pos) = forced {
@@ -932,10 +989,10 @@ mod tests {
     #[test]
     fn test_invalid_center_cannot_be_used() {
         let mut game = GameState::new();
-        
+
         // Try to play at the invalid center
         let result = game.make_move(pos(1, 1, 1));
-        
+
         assert!(result.is_err());
         assert!(!game.is_valid_move(pos(1, 1, 1)));
     }
@@ -943,9 +1000,9 @@ mod tests {
     #[test]
     fn test_cannot_play_on_occupied_cell() {
         let mut game = GameState::new();
-        
+
         game.make_move(pos(0, 0, 0)).unwrap();
-        
+
         // Try to play on the same position
         let result = game.make_move(pos(0, 0, 0));
         assert!(result.is_err());
@@ -954,18 +1011,21 @@ mod tests {
     #[test]
     fn test_cannot_make_move_after_game_over() {
         let mut game = GameState::new();
-        
+
         // X wins
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (1, 0, 0), // O
-            (0, 0, 1), // X
-            (1, 0, 1), // O
-            (0, 0, 2), // X wins
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (1, 0, 0), // O
+                (0, 0, 1), // X
+                (1, 0, 1), // O
+                (0, 0, 2), // X wins
+            ],
+        );
 
         assert!(game.game_over);
-        
+
         // Try to make another move
         let result = game.make_move(pos(0, 1, 0));
         assert!(result.is_err());
@@ -974,37 +1034,38 @@ mod tests {
     #[test]
     fn test_draw_when_board_full() {
         let mut game = GameState::new();
-        
+
         // Fill the board without anyone winning
         // This is a carefully crafted draw scenario
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (0, 0, 1), // O
-            (0, 0, 2), // X
-            (0, 1, 1), // O
-            (0, 1, 0), // X
-            (0, 1, 2), // O
-            (0, 2, 1), // X
-            (0, 2, 0), // O
-            (0, 2, 2), // X
-            
-            (1, 0, 0), // O
-            (1, 0, 1), // X
-            (1, 0, 2), // O
-            (1, 2, 0), // X
-            (1, 2, 1), // O
-            (1, 2, 2), // X
-            
-            (2, 0, 0), // O
-            (2, 0, 1), // X
-            (2, 0, 2), // O
-            (2, 1, 0), // X
-            (2, 1, 1), // O
-            (2, 1, 2), // X
-            (2, 2, 1), // O
-            (2, 2, 0), // X
-            (2, 2, 2), // O
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (0, 0, 1), // O
+                (0, 0, 2), // X
+                (0, 1, 1), // O
+                (0, 1, 0), // X
+                (0, 1, 2), // O
+                (0, 2, 1), // X
+                (0, 2, 0), // O
+                (0, 2, 2), // X
+                (1, 0, 0), // O
+                (1, 0, 1), // X
+                (1, 0, 2), // O
+                (1, 2, 0), // X
+                (1, 2, 1), // O
+                (1, 2, 2), // X
+                (2, 0, 0), // O
+                (2, 0, 1), // X
+                (2, 0, 2), // O
+                (2, 1, 0), // X
+                (2, 1, 1), // O
+                (2, 1, 2), // X
+                (2, 2, 1), // O
+                (2, 2, 0), // X
+                (2, 2, 2), // O
+            ],
+        );
 
         assert!(game.game_over);
         assert_eq!(game.winner, None); // Draw
@@ -1013,16 +1074,19 @@ mod tests {
     #[test]
     fn test_corner_to_corner_3d_diagonal() {
         let mut game = GameState::new();
-        
+
         // Test a valid 3D diagonal that doesn't go through center
         // (0,0,0) -> (1,0,1) -> (2,0,2)
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (0, 1, 0), // O
-            (1, 0, 1), // X
-            (0, 1, 1), // O
-            (2, 0, 2), // X wins
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (0, 1, 0), // O
+                (1, 0, 1), // X
+                (0, 1, 1), // O
+                (2, 0, 2), // X wins
+            ],
+        );
 
         assert!(game.game_over);
         assert_eq!(game.winner, Some(Player::X));
@@ -1031,17 +1095,20 @@ mod tests {
     #[test]
     fn test_winning_cells_are_correctly_identified() {
         let mut game = GameState::new();
-        
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (1, 0, 0), // O
-            (0, 0, 1), // X
-            (1, 0, 1), // O
-            (0, 0, 2), // X wins
-        ]);
+
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (1, 0, 0), // O
+                (0, 0, 1), // X
+                (1, 0, 1), // O
+                (0, 0, 2), // X wins
+            ],
+        );
 
         assert_eq!(game.winning_cells.len(), 3);
-        
+
         // Check that winning cells contain the expected positions
         assert!(game.winning_cells.contains(&pos(0, 0, 0)));
         assert!(game.winning_cells.contains(&pos(0, 0, 1)));
@@ -1051,13 +1118,16 @@ mod tests {
     #[test]
     fn test_reset_clears_game_state() {
         let mut game = GameState::new();
-        
+
         // Play some moves
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (1, 0, 0), // O
-            (0, 0, 1), // X
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (1, 0, 0), // O
+                (0, 0, 1), // X
+            ],
+        );
 
         game.reset();
 
@@ -1073,10 +1143,10 @@ mod tests {
     fn test_get_available_moves_excludes_center() {
         let game = GameState::new();
         let moves = game.get_available_moves();
-        
+
         // Should have 26 moves (27 - 1 for center)
         assert_eq!(moves.len(), 26);
-        
+
         // Should not contain center position
         assert!(!moves.contains(&pos(1, 1, 1)));
     }
@@ -1084,14 +1154,14 @@ mod tests {
     #[test]
     fn test_get_available_moves_decreases_after_moves() {
         let mut game = GameState::new();
-        
+
         let initial_moves = game.get_available_moves().len();
         assert_eq!(initial_moves, 26);
-        
+
         game.make_move(pos(0, 0, 0)).unwrap();
         let after_one = game.get_available_moves().len();
         assert_eq!(after_one, 25);
-        
+
         game.make_move(pos(0, 0, 1)).unwrap();
         let after_two = game.get_available_moves().len();
         assert_eq!(after_two, 24);
@@ -1104,19 +1174,22 @@ mod tests {
     #[test]
     fn test_multiple_potential_winning_lines() {
         let mut game = GameState::new();
-        
+
         // Create a fork where X has two potential winning lines
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (2, 2, 2), // O
-            (0, 1, 1), // X
-            (2, 2, 1), // O
-            (0, 0, 1), // X - creates multiple threats
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (2, 2, 2), // O
+                (0, 1, 1), // X
+                (2, 2, 1), // O
+                (0, 0, 1), // X - creates multiple threats
+            ],
+        );
 
         let x_wins = game.potential_wins.get(&Player::X);
         assert!(x_wins.is_some());
-        
+
         // X should have multiple potential winning positions
         if let Some(x_map) = x_wins {
             assert!(x_map.len() > 0);
@@ -1126,15 +1199,18 @@ mod tests {
     #[test]
     fn test_blocking_prevents_win() {
         let mut game = GameState::new();
-        
+
         // X creates threat, O blocks
-        make_moves(&mut game, &[
-            (0, 0, 0), // X
-            (1, 0, 0), // O
-            (0, 0, 1), // X - threatens (0,0,2)
-            (0, 0, 2), // O blocks!
-            (0, 1, 0), // X
-        ]);
+        make_moves(
+            &mut game,
+            &[
+                (0, 0, 0), // X
+                (1, 0, 0), // O
+                (0, 0, 1), // X - threatens (0,0,2)
+                (0, 0, 2), // O blocks!
+                (0, 1, 0), // X
+            ],
+        );
 
         assert!(!game.game_over);
         assert_eq!(game.winner, None);
@@ -1143,52 +1219,52 @@ mod tests {
     #[test]
     fn test_find_completing_position() {
         let game = GameState::new();
-        
+
         // Test forward direction
         let pos1 = pos(0, 0, 0);
         let pos2 = pos(0, 0, 1);
         let completing = game.find_completing_position(pos1, pos2);
-        
+
         assert_eq!(completing, Some(pos(0, 0, 2)));
     }
 
     #[test]
     fn test_find_completing_position_backward() {
         let game = GameState::new();
-        
+
         // Test backward direction
         let pos1 = pos(0, 0, 2);
         let pos2 = pos(0, 0, 1);
         let completing = game.find_completing_position(pos1, pos2);
-        
+
         assert_eq!(completing, Some(pos(0, 0, 0)));
     }
 
     #[test]
     fn test_find_completing_position_3d() {
         let game = GameState::new();
-        
+
         // Test 3D direction
         let pos1 = pos(0, 0, 0);
         let pos2 = pos(1, 1, 0);
         let completing = game.find_completing_position(pos1, pos2);
-        
+
         assert_eq!(completing, Some(pos(2, 2, 0)));
     }
 
     #[test]
     fn test_find_completing_position_returns_none_for_center() {
         let game = GameState::new();
-        
+
         // Test that returns None when completing position would be center
         let pos1 = pos(0, 0, 0);
         let pos2 = pos(1, 1, 1); // This would be center
-        
+
         // Actually, pos2 itself is already invalid, but test the logic
         let pos1 = pos(0, 0, 0);
         let pos2 = pos(2, 2, 2);
         let completing = game.find_completing_position(pos1, pos2);
-        
+
         // The center would be at (1,1,1) for this line
         // Since line goes (0,0,0) -> (2,2,2), this should still work
         // as completing position would be out of bounds in one direction
