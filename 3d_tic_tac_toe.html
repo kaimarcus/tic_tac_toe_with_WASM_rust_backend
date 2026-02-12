@@ -180,10 +180,8 @@
             <div id="status">Your turn (X)</div>
             <div id="game-mode">
                 <strong>Game Mode:</strong><br>
-                            <button class="mode-button active" onclick="setGameMode('ai', event)">vs AI</button>
-            <button class="mode-button" onclick="setGameMode('2player', event)">2 Players</button>
-            <button class="mode-button" onclick="setGameMode('3player', event)">3 Players</button>
-            <button class="mode-button" onclick="setGameMode('4player', event)">4 Players</button>
+                <button class="mode-button active" onclick="setGameMode('ai', event)">vs AI</button>
+                <button class="mode-button" onclick="setGameMode('2player', event)">2 Players</button>
             </div>
             <div id="settings">
                 <strong>2-Player Settings:</strong><br>
@@ -227,6 +225,8 @@
         
         init().then(() => {
             window.wasmGame = Game.new();
+            // Enable auto-play forced moves by default (matches autoBlock = true)
+            window.wasmGame.set_auto_play_forced_moves(true);
             
             if (typeof initBoard === 'function') {
                 initBoard();
@@ -265,17 +265,15 @@
         
         /**
          * Returns player symbols for the current game mode
-         * @param {string} mode - Game mode ('ai', '2player', '3player', '4player')
+         * @param {string} mode - Game mode ('ai', '2player')
          * @returns {Array<string>} Array of player symbols
          */
         function getPlayerSymbolsForMode(mode) {
             const symbolMap = {
                 'ai': ['X', 'O'],
-                '2player': ['X', 'O'],
-                '3player': ['X', 'O', '△'],
-                '4player': ['X', 'O', '△', '□']
+                '2player': ['X', 'O']
             };
-            return symbolMap[mode] || ['X', 'O', '△', '□'];
+            return symbolMap[mode] || ['X', 'O'];
         }
         
         /**
@@ -497,12 +495,25 @@
             }
             
             try {
+                // Make the move (Rust will automatically play forced moves if enabled)
                 window.wasmGame.make_move(layer, row, col);
                 updateGameBoardFromWasm();
                 
                 lastMove = { layer, row, col };
                 updateCellVisual(layer, row, col, currentPlayer);
                 highlightLastMove();
+                
+                // Check if any forced moves were automatically played by Rust
+                const forcedMoves = window.wasmGame.get_forced_moves_played();
+                if (forcedMoves && forcedMoves.length > 0) {
+                    // Update visuals for all forced moves that were played
+                    forcedMoves.forEach(move => {
+                        console.log(`🎯 Forced move auto-played: ${move.player} at (${move.layer}, ${move.row}, ${move.col})`);
+                        updateCellVisual(move.layer, move.row, move.col, move.player);
+                        lastMove = { layer: move.layer, row: move.row, col: move.col };
+                    });
+                    highlightLastMove();
+                }
                 
                 if (window.wasmGame.is_game_over()) {
                     handleGameOver();
@@ -538,26 +549,12 @@
         }
         
         /**
-         * Handles auto-blocking and AI moves
+         * Handles AI moves
+         * Note: Auto-blocking is now handled by Rust code automatically
          */
         function handleAutoPlay() {
-            if (gameMode === '2player' && autoBlock) {
-                const forcedMove = window.wasmGame.find_forced_move();
-                if (forcedMove) {
-                    setTimeout(() => {
-                        makeMove(forcedMove.layer, forcedMove.row, forcedMove.col);
-                    }, 300);
-                    return;
-                }
-            }
-            
-            const aiPlayers = {
-                'ai': ['O'],
-                '3player': ['△'],
-                '4player': ['△', '□']
-            };
-            
-            if (aiPlayers[gameMode]?.includes(currentPlayer)) {
+            // Only AI mode has AI player (O)
+            if (gameMode === 'ai' && currentPlayer === 'O') {
                 setTimeout(() => {
                     const aiMove = getAIMove();
                     if (aiMove) {
@@ -856,9 +853,7 @@
             if (window.wasmGame) {
                 const playerCounts = {
                     'ai': 2,
-                    '2player': 2,
-                    '3player': 3,
-                    '4player': 4
+                    '2player': 2
                 };
                 window.wasmGame.set_player_count(playerCounts[mode] || 2);
             }
@@ -874,9 +869,7 @@
         function updateStatusForMode(mode) {
             const statusMessages = {
                 'ai': "Your turn (X) - vs AI (O)",
-                '2player': "Player X's turn - 2 Players",
-                '3player': "Player X's turn - 3 Players (△ = AI)",
-                '4player': "Player X's turn - 4 Players (△, □ = AI)"
+                '2player': "Player X's turn - 2 Players"
             };
             updateStatus(statusMessages[mode] || "Player X's turn");
         }
@@ -912,10 +905,6 @@
                 updateStatus("Your turn (X) - vs AI (O)");
             } else if (gameMode === '2player') {
                 updateStatus("Player X's turn - 2 Players");
-            } else if (gameMode === '3player') {
-                updateStatus("Player X's turn - 3 Players (△ = AI)");
-            } else if (gameMode === '4player') {
-                updateStatus("Player X's turn - 4 Players (△, □ = AI)");
             }
             
             // Reset cell visuals
@@ -977,6 +966,11 @@
         // Handle auto-block setting change
         document.getElementById('auto-block').addEventListener('change', function(e) {
             autoBlock = e.target.checked;
+            // Update the Rust WASM setting to match
+            if (window.wasmGame) {
+                window.wasmGame.set_auto_play_forced_moves(autoBlock);
+                console.log(`Auto-play forced moves ${autoBlock ? 'enabled' : 'disabled'}`);
+            }
         });
     </script>
 </body>
